@@ -2,63 +2,109 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Sprocket's Escape</title>
 <style>
+  * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
+    margin: 0; padding: 0; width: 100%; height: 100%; position: fixed;
     background: #0b0420; overflow: hidden;
     font-family: "Trebuchet MS", "Segoe UI", sans-serif;
     color: #e8e0ff; touch-action: none; user-select: none;
     -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
   }
   #wrap { display: flex; align-items: center; justify-content: center;
-    height: 100%; flex-direction: column; position: relative; }
-  #stage { position: relative; max-width: 100%; max-height: 100%; }
+    width: 100%; height: 100%; flex-direction: column; }
   canvas {
-    background: #120633; display: block; image-rendering: pixelated;
+    background: #120633; display: block;
     box-shadow: 0 0 40px rgba(120, 80, 255, 0.5); border-radius: 6px;
-    max-width: 100%; max-height: 100%;
   }
-  #hint { margin-top: 10px; font-size: 13px; opacity: 0.6; letter-spacing: 1px; text-align:center;}
+  #hint { margin-top: 10px; font-size: 13px; opacity: 0.6; letter-spacing: 1px; text-align:center; padding: 0 8px; }
 
-  /* ---- On-screen touch controls ---- */
-  #touch { position: absolute; inset: 0; pointer-events: none; }
+  /* ---- On-screen touch controls: fixed to the viewport so they stay big & reachable ---- */
+  #touch { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
   .btn {
-    position: absolute; pointer-events: auto;
-    width: 84px; height: 84px; border-radius: 50%;
-    background: rgba(124, 91, 255, 0.28);
-    border: 2px solid rgba(180, 160, 255, 0.6);
-    color: #fff; font-size: 34px; font-weight: bold;
+    position: fixed; pointer-events: auto;
+    width: 17vmin; height: 17vmin;
+    min-width: 64px; min-height: 64px; max-width: 120px; max-height: 120px;
+    border-radius: 50%;
+    background: rgba(124, 91, 255, 0.30);
+    border: 2px solid rgba(180, 160, 255, 0.65);
+    color: #fff; font-size: 6vmin; font-weight: bold;
     display: flex; align-items: center; justify-content: center;
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px); touch-action: none;
   }
-  .btn:active { background: rgba(39, 224, 192, 0.45); }
-  #bLeft  { left: 20px;  bottom: 22px; }
-  #bRight { left: 120px; bottom: 22px; }
-  #bJump  { right: 24px; bottom: 22px; width: 96px; height: 96px;
-            background: rgba(39, 224, 192, 0.28); font-size: 26px; }
-  /* hide touch buttons on devices with a real mouse/keyboard */
-  @media (hover: hover) and (pointer: fine) { #touch { display: none; } }
+  .btn:active { background: rgba(39, 224, 192, 0.5); transform: scale(0.94); }
+  #bLeft  { left: max(14px, env(safe-area-inset-left)); bottom: 6vh; }
+  #bRight { left: calc(max(14px, env(safe-area-inset-left)) + 19vmin); bottom: 6vh; }
+  #bJump  { right: max(14px, env(safe-area-inset-right)); bottom: 6vh;
+            width: 21vmin; height: 21vmin; max-width: 130px; max-height: 130px;
+            background: rgba(39, 224, 192, 0.30); font-size: 4vmin; }
+
+  /* show touch controls only on touch devices (no hover, coarse pointer) */
+  @media (hover: none) and (pointer: coarse) { #touch { display: block; } #hint { display: none; } }
+
+  /* "rotate to landscape" nudge for portrait phones */
+  #rotate {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    background: #0b0420; color: #e8e0ff; text-align: center; padding: 24px;
+    flex-direction: column; align-items: center; justify-content: center;
+  }
+  #rotate .ico { font-size: 72px; margin-bottom: 12px; animation: tilt 1.8s ease-in-out infinite; }
+  #rotate h2 { margin: 8px 0; }
+  #rotate p { opacity: 0.7; margin: 4px 0; }
+  @keyframes tilt { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-90deg); } }
+  @media (hover: none) and (pointer: coarse) and (orientation: portrait) { #rotate { display: flex; } }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="stage">
-    <canvas id="game" width="900" height="540"></canvas>
-    <div id="touch">
-      <div class="btn" id="bLeft">◀</div>
-      <div class="btn" id="bRight">▶</div>
-      <div class="btn" id="bJump">JUMP</div>
-    </div>
-  </div>
+  <canvas id="game" width="900" height="540"></canvas>
   <div id="hint">← → / A D move &nbsp;•&nbsp; SPACE / ↑ / W jump &nbsp;•&nbsp; R restart</div>
+</div>
+
+<div id="touch">
+  <div class="btn" id="bLeft">◀</div>
+  <div class="btn" id="bRight">▶</div>
+  <div class="btn" id="bJump">JUMP</div>
+</div>
+
+<div id="rotate">
+  <div class="ico">📱</div>
+  <h2>Rotate your device</h2>
+  <p>Sprocket plays best in landscape (sideways).</p>
 </div>
 
 <script>
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const W = canvas.width, H = canvas.height;
+
+// ---- Responsive: scale the canvas to fill the screen (keeps 900x540 aspect) ----
+const isTouch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+function fitCanvas() {
+  const marginH = isTouch ? 0 : 46;   // leave room for the hint text on desktop
+  const scale = Math.min(window.innerWidth / W, (window.innerHeight - marginH) / H);
+  canvas.style.width = Math.floor(W * scale) + "px";
+  canvas.style.height = Math.floor(H * scale) + "px";
+}
+window.addEventListener("resize", fitCanvas);
+window.addEventListener("orientationchange", () => setTimeout(fitCanvas, 250));
+fitCanvas();
+
+// ---- Cached visuals (built once) for smooth performance on phones ----
+const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+skyGrad.addColorStop(0, "#1a0a45"); skyGrad.addColorStop(0.6, "#2b0e5e"); skyGrad.addColorStop(1, "#3d1170");
+
+const glowSprite = document.createElement("canvas");
+glowSprite.width = glowSprite.height = 44;
+{
+  const g = glowSprite.getContext("2d");
+  const rg = g.createRadialGradient(22, 22, 2, 22, 22, 22);
+  rg.addColorStop(0, "rgba(255,225,90,0.9)"); rg.addColorStop(1, "rgba(255,225,90,0)");
+  g.fillStyle = rg; g.fillRect(0, 0, 44, 44);
+}
 
 // ===================== AUDIO (procedural, no files) =====================
 let actx = null;
@@ -386,9 +432,7 @@ function autoAdvance() { return fxT > 150; }  // auto-continue level-clear after
 
 // ===================== DRAW =====================
 function drawBackground() {
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, "#1a0a45"); g.addColorStop(0.6, "#2b0e5e"); g.addColorStop(1, "#3d1170");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, H);
 
   // distant planet + ring
   ctx.save(); ctx.globalAlpha = 0.4;
@@ -436,9 +480,7 @@ function drawCell(c) {
   c.t += 0.08;
   const bob = Math.sin(c.t) * 5;
   ctx.save(); ctx.translate(x, y + bob);
-  const grd = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
-  grd.addColorStop(0, "rgba(255,225,90,0.9)"); grd.addColorStop(1, "rgba(255,225,90,0)");
-  ctx.fillStyle = grd; ctx.fillRect(-20, -20, 40, 40);
+  ctx.drawImage(glowSprite, -22, -22);
   ctx.fillStyle = "#fff3a0"; ctx.rotate(c.t * 0.5); ctx.fillRect(-7, -7, 14, 14);
   ctx.fillStyle = "#ffd23f"; ctx.fillRect(-4, -4, 8, 8);
   ctx.restore();
