@@ -84,13 +84,18 @@ const W = canvas.width, H = canvas.height;
 // ---- Responsive: scale the canvas to fill the screen (keeps 900x540 aspect) ----
 const isTouch = matchMedia("(hover: none) and (pointer: coarse)").matches;
 function fitCanvas() {
+  // use the visual viewport when available so the mobile address bar
+  // sliding in/out doesn't make the canvas jump around
+  const vw = (window.visualViewport && window.visualViewport.width) || window.innerWidth;
+  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
   const marginH = isTouch ? 0 : 46;   // leave room for the hint text on desktop
-  const scale = Math.min(window.innerWidth / W, (window.innerHeight - marginH) / H);
-  canvas.style.width = Math.floor(W * scale) + "px";
-  canvas.style.height = Math.floor(H * scale) + "px";
+  const scale = Math.max(0.1, Math.min(vw / W, (vh - marginH) / H));
+  canvas.style.width = Math.round(W * scale) + "px";
+  canvas.style.height = Math.round(H * scale) + "px";
 }
-window.addEventListener("resize", fitCanvas);
-window.addEventListener("orientationchange", () => setTimeout(fitCanvas, 250));
+addEventListener("resize", fitCanvas);
+addEventListener("orientationchange", () => setTimeout(fitCanvas, 250));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fitCanvas);
 fitCanvas();
 
 // ---- Cached visuals (built once) for smooth performance on phones ----
